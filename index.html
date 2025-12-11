@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>拼音大师助手 - 鼻音强化训练</title>
+    <!-- 加载 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 强制使用 Inter 字体，并确保中文字体清晰 */
+        body {
+            font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+            background-color: #f8fafc; /* 浅灰背景 */
+        }
+        /* 美化按钮效果 */
+        .btn-action {
+            transition: all 0.2s;
+            transform: translateY(0);
+        }
+        .btn-action:active {
+            transform: translateY(1px);
+        }
+        /* 确保输入框清晰可见 */
+        #pinyinInput {
+            border: 2px solid #e5e7eb;
+        }
+        #pinyinInput:focus {
+            border-color: #6366f1;
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.3);
+        }
+        /* 隐藏下一个按钮，直到需要时才显示 */
+        .hidden-until-check {
+            opacity: 0;
+            pointer-events: none;
+            height: 0;
+            padding: 0;
+            margin: 0;
+            transition: opacity 0.3s, height 0s 0.3s, padding 0s 0.3s, margin 0s 0.3s;
+        }
+        .show-next-btn {
+            opacity: 1;
+            height: auto;
+            padding-top: 0.75rem; /* py-3 */
+            padding-bottom: 0.75rem; /* py-3 */
+            margin-top: 1rem;
+            transition: opacity 0.3s;
+        }
+    </style>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'brand-blue': '#4f46e5', /* 主色调 */
+                        'brand-light': '#eef2ff', /* 浅色辅助 */
+                        'success': '#10b981',
+                        'error': '#ef4444',
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+
+<body class="p-4 sm:p-8 min-h-screen flex items-center justify-center">
+    <div id="app" class="w-full max-w-xl bg-white p-6 sm:p-10 rounded-3xl shadow-2xl border border-gray-100 space-y-8">
+        <header class="text-center">
+            <h1 class="text-3xl sm:text-4xl font-extrabold text-brand-blue mb-2">
+                拼音大师 🧠
+            </h1>
+            <p class="text-gray-500">强化练习：前鼻音 (n) vs. 后鼻音 (ng) & 声调</p>
+        </header>
+        
+        <!-- 练习区 -->
+        <main class="space-y-6">
+            
+            <!-- 汉字显示卡片 -->
+            <div class="text-center p-10 bg-brand-light rounded-2xl shadow-inner">
+                <p class="text-sm text-brand-blue font-semibold mb-4">请为下方汉字输入带声调的拼音：</p>
+                <div id="charDisplay" class="text-9xl font-black text-gray-800 transition-all duration-300 transform scale-100 hover:scale-105">
+                    <!-- 汉字会显示在这里 -->
+                </div>
+            </div>
+
+            <!-- 输入和操作区 -->
+            <div class="space-y-4">
+                <input type="text" id="pinyinInput" placeholder="例如：xīn (新) 或 míng (明)"
+                       class="w-full px-5 py-3 text-2xl rounded-xl border-gray-300 focus:ring-brand-blue">
+                
+                <button id="checkButton"
+                        class="btn-action w-full bg-brand-blue hover:bg-indigo-600 text-white font-bold py-3 rounded-xl shadow-lg shadow-indigo-200 focus:outline-none focus:ring-4 focus:ring-brand-blue focus:ring-opacity-50 text-lg">
+                    ✅ 检查答案
+                </button>
+
+                <!-- 反馈和下一个按钮容器 -->
+                <div id="feedbackContainer" class="min-h-12 flex flex-col justify-center items-center">
+                    <p id="feedback" class="text-xl font-semibold"></p>
+                    <button id="nextButton"
+                        class="btn-action hidden-until-check w-full mt-4 bg-gray-500 hover:bg-gray-600 text-white font-bold py-3 rounded-xl shadow-lg text-lg">
+                        ▶️ 下一个字词
+                    </button>
+                </div>
+            </div>
+        </main>
+
+        <!-- 统计区 -->
+        <footer class="pt-6 border-t border-gray-200">
+            <h3 class="text-xl font-semibold text-gray-700 mb-3">学习进度</h3>
+            <div class="flex justify-between items-center text-center">
+                <div class="w-1/3">
+                    <div id="totalCount" class="text-3xl font-bold text-gray-800">0</div>
+                    <p class="text-sm text-gray-500">总题数</p>
+                </div>
+                <div class="w-1/3">
+                    <div id="correctCount" class="text-3xl font-bold text-success">0</div>
+                    <p class="text-sm text-gray-500">答对</p>
+                </div>
+                <div class="w-1/3">
+                    <div id="incorrectCount" class="text-3xl font-bold text-error">0</div>
+                    <p class="text-sm text-gray-500">答错</p>
+                </div>
+            </div>
+            
+            <div id="progressIndicator" class="mt-4 h-2 bg-gray-200 rounded-full overflow-hidden">
+                <div id="progressBar" class="h-full bg-brand-blue transition-all duration-500 ease-out" style="width: 0%;"></div>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        // 学习词汇列表 (可扩展)
+        const initialWords = [
+            { char: "新", pinyin: "xīn", finalType: "前鼻音 (in)" },
+            { char: "明", pinyin: "míng", finalType: "后鼻音 (ing)" },
+            { char: "勤", pinyin: "qín", finalType: "前鼻音 (in)" },
+            { char: "听", pinyin: "tīng", finalType: "后鼻音 (ing)" },
+            { char: "精", pinyin: "jīng", finalType: "后鼻音 (ing)" },
+            { char: "亲", pinyin: "qīn", finalType: "前鼻音 (in)" },
+            { char: "影", pinyin: "yǐng", finalType: "后鼻音 (ing)" },
+            { char: "斤", pinyin: "jīn", finalType: "前鼻音 (in)" },
+            { char: "山", pinyin: "shān", finalType: "前鼻音 (an)" },
+            { char: "航", pinyin: "háng", finalType: "后鼻音 (ang)" },
+            { char: "蛋", pinyin: "dàn", finalType: "前鼻音 (an)" },
+            { char: "房", pinyin: "fáng", finalType: "后鼻音 (ang)" },
+        ];
+
+        let words = []; // 实际练习的词汇列表
+        let currentWordIndex = 0;
+        let correctCount = 0;
+        let incorrectCount = 0;
+        
+        // DOM 元素引用
+        const charDisplay = document.getElementById('charDisplay');
+        const pinyinInput = document.getElementById('pinyinInput');
+        const checkButton = document.getElementById('checkButton');
+        const nextButton = document.getElementById('nextButton');
+        const feedback = document.getElementById('feedback');
+        const correctCountEl = document.getElementById('correctCount');
+        const incorrectCountEl = document.getElementById('incorrectCount');
+        const totalCountEl = document.getElementById('totalCount');
+        const progressBar = document.getElementById('progressBar');
+
+        // === 工具函数 ===
+
+        // 随机打乱数组
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        // 更新统计和进度条
+        function updateStats() {
+            correctCountEl.textContent = correctCount;
+            incorrectCountEl.textContent = incorrectCount;
+            totalCountEl.textContent = words.length;
+            if (words.length > 0) {
+                const progress = (currentWordIndex / words.length) * 100;
+                progressBar.style.width = `${progress}%`;
+            }
+        }
+
+        // === 主要逻辑函数 ===
+
+        // 初始化应用程序
+        function initialize() {
+            words = shuffleArray([...initialWords]); // 复制并打乱词汇
+            currentWordIndex = 0;
+            correctCount = 0;
+            incorrectCount = 0;
+            updateStats();
+            
+            checkButton.addEventListener('click', checkAnswer);
+            nextButton.addEventListener('click', nextWord);
+            
+            // 绑定 Enter 键行为
+            pinyinInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    if (nextButton.classList.contains('show-next-btn')) {
+                        nextWord();
+                    } else {
+                        checkAnswer();
+                    }
+                }
+            });
+
+            displayWord();
+        }
+
+        // 显示当前要练习的汉字
+        function displayWord() {
+            if (currentWordIndex >= words.length) {
+                // 所有词汇练习完毕
+                charDisplay.textContent = '🥳';
+                feedback.innerHTML = `<span class="text-brand-blue">恭喜您！所有练习完成。总正确率: ${Math.round((correctCount / words.length) * 100)}%</span>`;
+                // 隐藏所有交互元素
+                checkButton.style.display = 'none';
+                pinyinInput.style.display = 'none';
+                nextButton.classList.remove('show-next-btn');
+                return;
+            }
+
+            const currentWord = words[currentWordIndex];
+            charDisplay.textContent = currentWord.char;
+            pinyinInput.value = ''; 
+            pinyinInput.focus();
+            feedback.textContent = ''; 
+            
+            // 重置样式和按钮状态
+            charDisplay.classList.remove('text-success', 'text-error');
+            charDisplay.classList.add('text-gray-800');
+            checkButton.style.display = 'block';
+            checkButton.disabled = false;
+            nextButton.classList.remove('show-next-btn');
+            pinyinInput.disabled = false;
+        }
+
+        // 检查用户输入是否正确
+        function checkAnswer() {
+            if (pinyinInput.value.trim() === '') {
+                feedback.innerHTML = `<span class="text-error">请输入拼音再检查哦！</span>`;
+                return;
+            }
+
+            const userInput = pinyinInput.value.trim().toLowerCase();
+            const currentWord = words[currentWordIndex];
+
+            // 使用简化的检查，通常带声调的拼音是唯一的
+            const correctPinyin = currentWord.pinyin.toLowerCase();
+
+            // 锁定输入和检查按钮
+            pinyinInput.disabled = true;
+            checkButton.disabled = true;
+            checkButton.style.display = 'none';
+            
+            // 显示下一个按钮
+            nextButton.classList.add('show-next-btn');
+
+            if (userInput === correctPinyin) {
+                correctCount++;
+                feedback.innerHTML = `<span class="text-success text-3xl">✅ 太棒了！</span><br><span class="text-lg mt-1 text-gray-700">正确答案：${currentWord.pinyin}</span>`;
+                charDisplay.classList.add('text-success');
+                charDisplay.classList.remove('text-gray-800');
+            } else {
+                incorrectCount++;
+                const message = `<span class="text-error text-3xl">❌ 错了哦。</span><br><span class="text-lg mt-1 text-gray-700">正确答案是：<span class="font-bold text-success">${currentWord.pinyin}</span> (属于 ${currentWord.finalType})。</span>`;
+                feedback.innerHTML = message;
+                charDisplay.classList.add('text-error');
+                charDisplay.classList.remove('text-gray-800');
+            }
+
+            // 更新分数统计和进度条
+            updateStats();
+        }
+
+        // 进入下一个词
+        function nextWord() {
+            currentWordIndex++;
+            displayWord();
+        }
+
+        // 页面加载完成后启动助手
+        window.onload = initialize;
+    </script>
+</body>
+
+</html>
+
